@@ -39,11 +39,14 @@ constexpr char hw_ncpu[] = "hw.ncpu";
 constexpr char hw_opt_atomics[] = "hw.optional.armv8_1_atomics";
 constexpr char hw_opt_fp[] = "hw.optional.floatingpoint";
 constexpr char hw_opt_fphp[] = "hw.optional.arm.FEAT_FP16";
+constexpr char hw_opt_fhm[] = "hw.optional.arm.FEAT_FHM";
+constexpr char hw_opt_bf16[] = "hw.optional.arm.FEAT_BF16";
 constexpr char hw_opt_neon[] = "hw.optional.neon";
 constexpr char hw_opt_crc[] = "hw.optional.armv8_crc32";
 constexpr char hw_opt_jscvt[] = "hw.optional.arm.FEAT_JSCVT";
 constexpr char hw_opt_sme[] = "hw.optional.arm.FEAT_SME";
 constexpr char hw_opt_sme_i16i64[] = "hw.optional.arm.FEAT_SME_I16I64";
+constexpr char hw_opt_sme_f16f16[] = "hw.optional.arm.FEAT_SME_F16F16";
 constexpr char hw_opt_sme_f64f64[] = "hw.optional.arm.FEAT_SME_F64F64";
 constexpr char hw_perflevel1_logicalcpu[] = "hw.perflevel1.logicalcpu";
 
@@ -149,14 +152,20 @@ private:
     if (has_feature(hw_opt_fphp))
       type_ |= (Type)XBYAK_AARCH64_HWCAP_FPHP;
 
+    if (has_feature(hw_opt_fhm))
+      type_ |= (Type)XBYAK_AARCH64_HWCAP_FHM;
+
+    if (has_feature(hw_opt_bf16))
+      type_ |= (Type)XBYAK_AARCH64_HWCAP_BF16;
+
     if (has_feature(hw_opt_sme))
       type_ |= (Type)XBYAK_AARCH64_HWCAP_SME;
 
     if (has_feature(hw_opt_sme_i16i64))
       type_ |= (Type)XBYAK_AARCH64_HWCAP_SME_I16I64;
 
-    if (has_feature(hw_opt_sme_f64f64))
-      type_ |= (Type)XBYAK_AARCH64_HWCAP_SME_F64F64;
+    if (has_feature(hw_opt_sme_f16f16))
+      type_ |= (Type)XBYAK_AARCH64_HWCAP_SME_F16F16;
 
     if (has_feature(hw_opt_sme_f64f64))
       type_ |= (Type)XBYAK_AARCH64_HWCAP_SME_F64F64;
