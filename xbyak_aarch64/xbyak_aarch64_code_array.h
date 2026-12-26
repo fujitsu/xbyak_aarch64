@@ -55,6 +55,8 @@ class MmapAllocator : Allocator {
 public:
   uint32_t *alloc(size_t size) {
     const size_t alignedSizeM1 = inner::getPageSize() - 1;
+    if (size == 0 || size > SIZE_MAX - alignedSizeM1)
+      throw Error(ERR_CANT_ALLOC);
     size = (size + alignedSizeM1) & ~alignedSizeM1;
 #ifdef MAP_ANONYMOUS
     int mode = MAP_PRIVATE | MAP_ANONYMOUS;
@@ -120,6 +122,8 @@ protected:
     allocate new memory and copy old data to the new area
   */
   void growMemory() {
+    if (getMaxSize() > SIZE_MAX / 2)
+      throw Error(ERR_CANT_ALLOC);
     const size_t newSize = (std::max<size_t>)(DEFAULT_MAX_CODE_SIZE, getMaxSize() * 2);
     uint32_t *newTop = alloc_->alloc(newSize);
     if (newTop == 0)
