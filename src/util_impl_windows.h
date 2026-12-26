@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <vector>
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -31,7 +32,6 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <malloc.h>
 #include <windows.h>
 
 #ifndef PF_ARM_V86_BF16_INSTRUCTIONS_AVAILABLE
@@ -54,8 +54,10 @@ public:
 private:
   void setCacheHierarchy() {
     DWORD bufSize = 0;
-    GetLogicalProcessorInformation(NULL, &bufSize);
-    auto *ptr = (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION)_alloca(bufSize);
+    if (GetLogicalProcessorInformation(NULL, &bufSize) != FALSE || bufSize == 0 || GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+      return;
+    std::vector<uint8_t> buf(bufSize);
+    auto *ptr = reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION>(buf.data());
     if (GetLogicalProcessorInformation(ptr, &bufSize) == FALSE)
       return;
 
@@ -68,6 +70,8 @@ private:
 
       case RelationCache: {
         const auto cache = &ptr->Cache;
+        if (cache->Level < 1 || cache->Level > maxCacheLevel)
+          break;
         auto levelCache = &cacheInfo_.levelCache[cache->Level - 1];
         ULONG_PTR mask = ptr->ProcessorMask;
         int count = 0;
