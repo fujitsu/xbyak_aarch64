@@ -66,6 +66,10 @@ private:
   uint8_t sysInfoBuf_[128];
 
   int getSysInfo(char const *name, const size_t len) {
+    memset(sysInfoBuf_, 0, sizeof(sysInfoBuf_));
+    if (len > sizeof(sysInfoBuf_))
+      return -1;
+
     size_t len_ = len;
     int retVal;
 
@@ -120,34 +124,20 @@ private:
       throw Error(ERR_INTERNAL);
   }
 
-  void setHwCap() {
+  static size_t getRequiredSysctlVal(const char *name) {
     size_t val = 0;
     size_t len = sizeof(val);
-
-    if (sysctlbyname(hw_opt_atomics, &val, &len, NULL, 0) != 0)
+    if (sysctlbyname(name, &val, &len, NULL, 0) != 0)
       throw Error(ERR_INTERNAL);
-    else
-      type_ |= (val == 1) ? (Type)XBYAK_AARCH64_HWCAP_ATOMIC : 0;
+    return val;
+  }
 
-    if (sysctlbyname(hw_opt_fp, &val, &len, NULL, 0) != 0)
-      throw Error(ERR_INTERNAL);
-    else
-      type_ |= (val == 1) ? (Type)XBYAK_AARCH64_HWCAP_FP : 0;
-
-    if (sysctlbyname(hw_opt_neon, &val, &len, NULL, 0) != 0)
-      throw Error(ERR_INTERNAL);
-    else
-      type_ |= (val == 1) ? (Type)XBYAK_AARCH64_HWCAP_ADVSIMD : 0;
-
-    if (sysctlbyname(hw_opt_crc, &val, &len, NULL, 0) != 0)
-      throw Error(ERR_INTERNAL);
-    else
-      type_ |= (val == 1) ? (Type)XBYAK_AARCH64_HWCAP_CRC : 0;
-
-    if (sysctlbyname(hw_opt_jscvt, &val, &len, NULL, 0) != 0)
-      throw Error(ERR_INTERNAL);
-    else
-      type_ |= (val == 1) ? (Type)XBYAK_AARCH64_HWCAP_JSCVT : 0;
+  void setHwCap() {
+    type_ |= (getRequiredSysctlVal(hw_opt_atomics) == 1) ? (Type)XBYAK_AARCH64_HWCAP_ATOMIC : 0;
+    type_ |= (getRequiredSysctlVal(hw_opt_fp) == 1) ? (Type)XBYAK_AARCH64_HWCAP_FP : 0;
+    type_ |= (getRequiredSysctlVal(hw_opt_neon) == 1) ? (Type)XBYAK_AARCH64_HWCAP_ADVSIMD : 0;
+    type_ |= (getRequiredSysctlVal(hw_opt_crc) == 1) ? (Type)XBYAK_AARCH64_HWCAP_CRC : 0;
+    type_ |= (getRequiredSysctlVal(hw_opt_jscvt) == 1) ? (Type)XBYAK_AARCH64_HWCAP_JSCVT : 0;
 
     if (has_feature(hw_opt_fphp))
       type_ |= (Type)XBYAK_AARCH64_HWCAP_FPHP;

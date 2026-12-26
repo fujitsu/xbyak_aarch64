@@ -109,15 +109,22 @@ private:
                                                     {/* L7 */ NoCache, {0, 0, 0}, {0, 0, 0}}}}};
 
   int getFilePathMaxTailNumPlus1(const char *path) {
-    char dir_path[max_path_len];
-    char file_pattern[max_path_len];
+    char dir_path[max_path_len] = {0};
+    char file_pattern[max_path_len] = {0};
     int retVal = 0;
 
-    getRegEx(dir_path, path, "/([^/]+/)+");
+    if (getRegEx(dir_path, path, "/([^/]+/)+") != 0)
+      return retVal;
     /* Remove last '/'. */
-    dir_path[strlen(dir_path) - 1] = '\0';
-    getRegEx(file_pattern, path, "[^/]+$");
-    strncat(file_pattern, "[0-9]+", 16);
+    size_t len = strlen(dir_path);
+    if (len > 0)
+      dir_path[len - 1] = '\0';
+    if (getRegEx(file_pattern, path, "[^/]+$") != 0)
+      return retVal;
+    size_t pattern_len = strlen(file_pattern);
+    if (pattern_len + sizeof("[0-9]+") > max_path_len)
+      return retVal;
+    strncat(file_pattern, "[0-9]+", max_path_len - pattern_len - 1);
 
     DIR *dir = opendir(dir_path);
     if (dir == NULL)
@@ -201,44 +208,60 @@ private:
     char buf1[buf_size] = {0};
     char buf2[buf_size] = {0};
 
+    regex_t regexBuf;
+    bool regexCompiled = false;
     struct dirent *dp;
     DIR *dir = opendir(XBYAK_AARCH64_PATH_CACHE_DIR);
     if (dir == NULL)
       goto init_and_return_false;
 
+    if (regcomp(&regexBuf, "index[0-9]*$", REG_EXTENDED) != 0) {
+      closedir(dir);
+      throw ERR_INTERNAL;
+    }
+    regexCompiled = true;
+
     dp = readdir(dir);
     while (dp != NULL) {
-      regex_t regexBuf;
       regmatch_t match[2];
-
-      if (regcomp(&regexBuf, "index[0-9]*$", REG_EXTENDED) != 0)
-        throw ERR_INTERNAL;
 
       if (regexec(&regexBuf, dp->d_name, 1, match, 0) == 0) { // Found index[1-9][0-9]. directory
         char *dir_name = buf0;
         char *file_name = buf1;
         char *buf = buf2;
         char *end_ptr;
-        strncpy(dir_name, XBYAK_AARCH64_PATH_CACHE_DIR, buf_size);
-        strncat(dir_name, "/", 2);
-        strncat(dir_name, dp->d_name + match[0].rm_so, match[0].rm_eo - match[0].rm_so);
-        strncat(dir_name, "/", 2);
+        const int match_len = match[0].rm_eo - match[0].rm_so;
+        const int dir_len = snprintf(dir_name, buf_size, "%s/%.*s/", XBYAK_AARCH64_PATH_CACHE_DIR, match_len, dp->d_name + match[0].rm_so);
+        if (dir_len < 0 || dir_len >= buf_size) {
+          XBYAK_AARCH64_ERROR_;
+          goto init_and_return_false;
+        }
 
         // Get cache level
-        strncpy(file_name, dir_name, buf_size);
-        strncat(file_name, "level", buf_size);
+        int file_len = snprintf(file_name, buf_size, "%s%s", dir_name, "level");
+        if (file_len < 0 || file_len >= buf_size) {
+          XBYAK_AARCH64_ERROR_;
+          goto init_and_return_false;
+        }
         getLineInFile(buf, file_name, buf_size);
         const long int level = strtol(buf, &end_ptr, 10);
-        if ('\0' != *end_ptr) { // Non-numeric characters exist.
+        if (end_ptr == buf || '\0' != *end_ptr || level < 1 || level > static_cast<long>(maxCacheLevel)) { // Non-numeric or out-of-range cache level.
           XBYAK_AARCH64_ERROR_;
           goto init_and_return_false;
         }
 
         // Get cache size
-        strncpy(file_name, dir_name, buf_size);
-        strncat(file_name, "size", buf_size);
+        file_len = snprintf(file_name, buf_size, "%s%s", dir_name, "size");
+        if (file_len < 0 || file_len >= buf_size) {
+          XBYAK_AARCH64_ERROR_;
+          goto init_and_return_false;
+        }
         getLineInFile(buf, file_name, buf_size);
         long int size = strtol(buf, &end_ptr, 10);
+        if (end_ptr == buf) {
+          XBYAK_AARCH64_ERROR_;
+          goto init_and_return_false;
+        }
         if ('\0' != *end_ptr) {
           if (strncmp(end_ptr, "K", 2) == 0) {
             size = size * 1024;
@@ -252,8 +275,11 @@ private:
 
         // Get cache type
         Arm64CacheType type;
-        strncpy(file_name, dir_name, buf_size);
-        strncat(file_name, "type", buf_size);
+        file_len = snprintf(file_name, buf_size, "%s%s", dir_name, "type");
+        if (file_len < 0 || file_len >= buf_size) {
+          XBYAK_AARCH64_ERROR_;
+          goto init_and_return_false;
+        }
         getLineInFile(buf, file_name, buf_size);
         if (strncmp(buf, "Instruction", buf_size) == 0) {
           type = InstCacheOnly;
@@ -273,8 +299,11 @@ private:
            Example3: "0-31,64-95" */
         long int start, end;
         int sharing_cores = 0;
-        strncpy(file_name, dir_name, buf_size);
-        strncat(file_name, "shared_cpu_list", buf_size);
+        file_len = snprintf(file_name, buf_size, "%s%s", dir_name, "shared_cpu_list");
+        if (file_len < 0 || file_len >= buf_size) {
+          XBYAK_AARCH64_ERROR_;
+          goto init_and_return_false;
+        }
         getLineInFile(buf, file_name, buf_size);
         /* Debug:
            strncpy(buf, "0", buf_size);
@@ -329,17 +358,20 @@ private:
         }
       }
 
-      regfree(&regexBuf);
       dp = readdir(dir); // Try next
     }
 
-    if (dir != NULL)
-      closedir(dir);
+    regfree(&regexBuf);
+    closedir(dir);
 
     setLastDataCacheLevel();
     return true;
 
   init_and_return_false:
+    if (regexCompiled)
+      regfree(&regexBuf);
+    if (dir != NULL)
+      closedir(dir);
     init(); // Clear halfway result
     return false;
   }
